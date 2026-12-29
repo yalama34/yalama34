@@ -91,7 +91,7 @@ def language_card(totals):
     total = sum(v for _, v in top)
     if total == 0:
         raise RuntimeError('No language data found')
-    s = svg_start('Languages in my projects', 'Share of code bytes in public repositories I own � forks excluded')
+    s = svg_start('Languages in my projects', 'Share of code bytes in public repositories I own | forks excluded')
     x = 30
     for i, (_, value) in enumerate(top):
         width = 840 * value / total
@@ -118,7 +118,7 @@ def activity_card(stamps):
     hours = collections.Counter(t.hour for t in stamps)
     average = circular_mean(stamps)
     avg = 'no clear average' if average is None else f'{average//60:02d}:{average%60:02d}'
-    s = svg_start('When I tend to commit', f'Own public repos, default branches � last 365 days � Europe/Moscow � {len(stamps)} commits')
+    s = svg_start('When I tend to commit', f'Own public repos, default branches | last 365 days | Europe/Moscow | {len(stamps)} commits')
     peak = max(hours.values())
     for hour in range(24):
         x = 31 + hour * 25
