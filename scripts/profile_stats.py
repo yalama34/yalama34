@@ -46,6 +46,7 @@ def repos_and_languages(repos):
     totals = collections.Counter()
     for repo in repos:
         totals.update(get('/repos/' + USER + '/' + repo['name'] + '/languages'))
+    totals.pop('Jupyter Notebook', None)
     return totals
 
 
@@ -91,7 +92,7 @@ def language_card(totals):
     total = sum(v for _, v in top)
     if total == 0:
         raise RuntimeError('No language data found')
-    s = svg_start('Languages in my projects', 'Share of code bytes in public repositories I own | forks excluded')
+    s = svg_start('Languages in my projects', 'Code bytes in public repos I own | forks and Jupyter notebooks excluded')
     x = 30
     for i, (_, value) in enumerate(top):
         width = 840 * value / total
@@ -134,7 +135,7 @@ def activity_card(stamps):
 def main():
     repos = owned_repositories()
     languages, stamps = repos_and_languages(repos), commits_by_hour(repos)
-    cards = {'languages.svg': language_card(languages), 'commit-hours.svg': activity_card(stamps)}
+    cards = {'languages-v2.svg': language_card(languages), 'commit-hours-v2.svg': activity_card(stamps)}
     ASSETS.mkdir(exist_ok=True)
     for name, card in cards.items():
         (ASSETS / name).write_text(card, encoding='utf-8')
