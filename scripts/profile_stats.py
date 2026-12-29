@@ -27,44 +27,50 @@ def get(path, params=None):
         return json.load(response)
 
 
-def repos_and_languages():
-    totals = collections.Counter()
+def owned_repositories():
+    result = []
     page = 1
     while True:
         repos = get('/users/' + USER + '/repos', {'per_page': 100, 'page': page, 'type': 'owner'})
         for repo in repos:
             if repo['fork'] or repo['private'] or repo['owner']['login'].lower() != USER:
                 continue
-            totals.update(get('/repos/' + USER + '/' + repo['name'] + '/languages'))
+            result.append(repo)
         if len(repos) < 100:
             break
         page += 1
+    return result
+
+
+def repos_and_languages(repos):
+    totals = collections.Counter()
+    for repo in repos:
+        totals.update(get('/repos/' + USER + '/' + repo['name'] + '/languages'))
     return totals
 
 
-def commits_by_hour():
-    # Split by month so the search API's 1,000-result cap cannot silently truncate a year.
-    today = dt.datetime.now(dt.timezone.utc).date()
-    start = today - dt.timedelta(days=365)
-    end = today
+def commits_by_hour(repos):
+    now = dt.datetime.now(dt.timezone.utc)
+    since = (now - dt.timedelta(days=365)).isoformat()
     result = []
-    cursor = start
-    while cursor <= end:
-        following_month = (cursor.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
-        last = min(following_month - dt.timedelta(days=1), end)
-        query = f'author:{USER} author-date:{cursor.isoformat()}..{last.isoformat()}'
+    seen = set()
+    for repo in repos:
+        if repo['size'] == 0:
+            continue
         page = 1
         while True:
-            data = get('/search/commits', {'q': query, 'per_page': 100, 'page': page})
-            if data.get('incomplete_results') or data['total_count'] > 1000:
-                raise RuntimeError('Incomplete commit search for ' + query)
-            for item in data['items']:
+            data = get('/repos/' + USER + '/' + repo['name'] + '/commits',
+                       {'author': USER, 'since': since, 'per_page': 100, 'page': page})
+            for item in data:
+                if item['sha'] in seen:
+                    continue
+                seen.add(item['sha'])
                 stamp = dt.datetime.fromisoformat(item['commit']['author']['date'].replace('Z', '+00:00'))
-                result.append(stamp.astimezone(TZ))
-            if page * 100 >= data['total_count']:
+                if now - dt.timedelta(days=365) <= stamp <= now:
+                    result.append(stamp.astimezone(TZ))
+            if len(data) < 100:
                 break
             page += 1
-        cursor = last + dt.timedelta(days=1)
     return result
 
 
@@ -112,7 +118,7 @@ def activity_card(stamps):
     hours = collections.Counter(t.hour for t in stamps)
     average = circular_mean(stamps)
     avg = 'no clear average' if average is None else f'{average//60:02d}:{average%60:02d}'
-    s = svg_start('When I tend to commit', f'Public authored commits � last 365 days � Europe/Moscow � {len(stamps)} commits')
+    s = svg_start('When I tend to commit', f'Own public repos, default branches � last 365 days � Europe/Moscow � {len(stamps)} commits')
     peak = max(hours.values())
     for hour in range(24):
         x = 31 + hour * 25
@@ -126,7 +132,8 @@ def activity_card(stamps):
 
 
 def main():
-    languages, stamps = repos_and_languages(), commits_by_hour()
+    repos = owned_repositories()
+    languages, stamps = repos_and_languages(repos), commits_by_hour(repos)
     cards = {'languages.svg': language_card(languages), 'commit-hours.svg': activity_card(stamps)}
     ASSETS.mkdir(exist_ok=True)
     for name, card in cards.items():
